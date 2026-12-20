@@ -7,7 +7,7 @@ GitHub Pagesでそのまま公開できる、横画面向けのタッチ音ゲ�
 - 8 division touch rhythm gameplay
 - Landscape-first layout for phones and tablets（縦画面では回転案内を表示）
 - Direct tap input on the judgement area, with no lane buttons
-- Tap, gold, flick, and hold/slide style notes
+- Tap, EX TAP, flick, AIR, HOLD, and traceable SLIDE notes
 - Melodiniq（CHUNITHM X-VERSE-X / onoken a.k.a. owl＊tree, BPM 193）をイメージした、153小節のオリジナル解釈譜面を `lane-map.js` に収録
 - `assets/melodiniq.mp3` playback when the file exists
 - Generated Web Audio fallback music and hit sounds
@@ -17,8 +17,10 @@ GitHub Pagesでそのまま公開できる、横画面向けのタッチ音ゲ�
 ## Controls
 
 - Tap near the purple judgement line to hit notes.
-- Flick notes can be cleared by swiping quickly on the note.
-- Hold notes start with a touch and clear by keeping contact until the tail reaches the judgement line.
+- Flick notes clear with a quick swipe across the note.
+- AIR notes require an upward swipe at the judgement line.
+- HOLD notes clear by keeping contact until the tail reaches the judgement line.
+- SLIDE notes require continuous tracing along the displayed lane path until the tail arrives.
 - Keyboard fallback: `A` `S` `D` `F` `J` `K` `L` `;`.
 
 ## Song File
@@ -33,7 +35,7 @@ The game will use that file automatically. If it is not present, it falls back t
 
 - アプリ内の `CHART EDIT` 画面から、小節ごとにノーツを追加・削除
 - `EXPORT` / `IMPORT` ボタンでJSONとして書き出し・読み込み
-- `lane-map.js` を直接編集（`tap` / `gold` / `flick` / `hold` などの関数で小節ごとに記述）
+- `lane-map.js` を直接編集（`tap` / `gold` / `flick` / `air` / `hold` / `slide` などの関数で小節ごとに記述）
 - BPMや小節数も、音源の長さに合わせて `CHART EDIT` 画面から変更可能
 
 ## Publish on GitHub Pages

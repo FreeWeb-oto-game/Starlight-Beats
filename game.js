@@ -90,6 +90,8 @@
         finished: false,
         pointerId: null,
         pendingFlick: false,
+        pendingAir: false,
+        offPathSince: null,
       };
     });
   }
@@ -294,7 +296,7 @@
   function getMaxScore() {
     return Math.max(
       chart.reduce((sum, note) => {
-        const multiplier = note.type === "gold" ? 1.35 : note.type === "hold" ? 1.7 : note.type === "flick" ? 1.15 : 1;
+        const multiplier = note.type === "gold" ? 1.35 : note.type === "hold" || note.type === "slide" ? 1.7 : note.type === "flick" ? 1.15 : note.type === "air" ? 1.08 : 1;
         return sum + (HIT_WINDOWS[0].score + 120) * multiplier;
       }, 0),
       1,
@@ -343,7 +345,7 @@
   function addComboScore(note, quality, amount = 1) {
     combo += 1;
     maxCombo = Math.max(maxCombo, combo);
-    const typeMultiplier = note.type === "gold" ? 1.35 : note.type === "hold" ? 0.85 : note.type === "flick" ? 1.15 : 1;
+    const typeMultiplier = note.type === "gold" ? 1.35 : note.type === "hold" || note.type === "slide" ? 0.85 : note.type === "flick" ? 1.15 : note.type === "air" ? 1.08 : 1;
     score += Math.round((quality.score + Math.min(combo, 120) * 6) * typeMultiplier * amount);
     if (quality.name === "PERFECT") perfect += 1;
     updateHud();
@@ -370,6 +372,8 @@
   function noteColor(note) {
     if (note.type === "gold") return "#f7df72";
     if (note.type === "hold") return "#71ff99";
+    if (note.type === "slide") return "#7b9dff";
+    if (note.type === "air") return "#7cf6ff";
     if (note.type === "flick") return "#ad8cff";
     return laneColors[note.lane % laneColors.length];
   }
@@ -390,8 +394,9 @@
     note.lastHoldAward = getSongTime();
     laneBursts[note.lane] = 1;
     addComboScore(note, quality, 0.7);
-    showJudgement("HOLD", "#71ff99");
-    spawnParticles(point.x, point.y, "#71ff99", 16);
+    const gestureColor = note.type === "slide" ? "#7b9dff" : "#71ff99";
+    showJudgement(note.type === "slide" ? "SLIDE" : "HOLD", gestureColor);
+    spawnParticles(point.x, point.y, gestureColor, 16);
     if (audioContext) playTone(440 + note.lane * 40, audioContext.currentTime, 0.09, "triangle", 0.07);
   }
 
@@ -404,7 +409,8 @@
     laneBursts[note.endLane] = 1;
     addComboScore(note, quality);
     showJudgement(quality.name, quality.color);
-    spawnParticles(point.x, point.y, "#71ff99", 24);
+    const gestureColor = note.type === "slide" ? "#7b9dff" : "#71ff99";
+    spawnParticles(point.x, point.y, gestureColor, 24);
     if (audioContext) playTone(660 + note.endLane * 32, audioContext.currentTime, 0.11, "sine", 0.075);
   }
 
@@ -414,7 +420,7 @@
     note.pointerId = null;
     combo = 0;
     miss += 1;
-    loseLife(note.type === "hold" ? 85 : 60);
+    loseLife(note.type === "hold" || note.type === "slide" ? 85 : note.type === "air" ? 65 : 60);
     showJudgement("MISS", "#ff7369");
     if (audioContext) playNoise(audioContext.currentTime, 0.04, 0.026);
     updateHud();
@@ -427,8 +433,8 @@
     let candidateDelta = Infinity;
 
     for (const note of chart) {
-      if (note.missed || note.finished || note.pendingFlick) continue;
-      if (note.type === "hold" && note.started) continue;
+      if (note.missed || note.finished || note.pendingFlick || note.pendingAir) continue;
+      if ((note.type === "hold" || note.type === "slide") && note.started) continue;
       const delta = Math.abs(note.time - songTime);
       const quality = HIT_WINDOWS.find((hitWindow) => delta * 1000 <= hitWindow.ms);
       if (!quality) continue;
@@ -446,8 +452,17 @@
     if (!candidate) return false;
     const { note, quality, pointerId } = candidate;
 
-    if (note.type === "hold") {
+    if (note.type === "hold" || note.type === "slide") {
       startHold(note, quality, pointerId, point);
+      return true;
+    }
+
+    if (note.type === "air") {
+      note.pendingAir = true;
+      note.pointerId = pointerId;
+      pointer.pendingAir = note.id;
+      showJudgement("AIR", "#7cf6ff");
+      laneBursts[note.lane] = 1;
       return true;
     }
 
@@ -476,11 +491,28 @@
     const delta = Math.abs(note.time - songTime);
     const quality = HIT_WINDOWS.find((hitWindow) => delta * 1000 <= hitWindow.ms + 70) ?? HIT_WINDOWS[2];
 
-    if (distance < threshold && songTime < note.time + MISS_WINDOW) return false;
+    if (distance < threshold || delta > MISS_WINDOW) return false;
     hitNote(note, quality, pointer.point);
     note.pendingFlick = false;
     note.pointerId = null;
     pointer.pendingFlick = null;
+    return true;
+  }
+
+  function tryFinishAir(pointer) {
+    if (!pointer.pendingAir) return false;
+    const note = chart.find((item) => item.id === pointer.pendingAir);
+    if (!note || note.finished || note.missed) return false;
+    const upwardDistance = pointer.startPoint.y - pointer.point.y;
+    const threshold = getLayout().height * 0.045;
+    const songTime = getSongTime();
+    const delta = Math.abs(note.time - songTime);
+    const quality = HIT_WINDOWS.find((hitWindow) => delta * 1000 <= hitWindow.ms + 70);
+    if (upwardDistance < threshold || !quality) return false;
+    hitNote(note, quality, pointer.point);
+    note.pendingAir = false;
+    note.pointerId = null;
+    pointer.pendingAir = null;
     return true;
   }
 
@@ -489,7 +521,7 @@
     const songTime = getSongTime();
 
     for (const note of chart) {
-      if (note.type !== "hold" || !note.started || note.finished || note.missed) continue;
+      if ((note.type !== "hold" && note.type !== "slide") || !note.started || note.finished || note.missed) continue;
       const pointer = activePointers.get(note.pointerId);
       if (!pointer) {
         if (songTime < note.endTime - MISS_WINDOW) failNote(note);
@@ -500,8 +532,18 @@
       const targetLane = holdLaneAt(note, songTime);
       const expected = pointAtLane(targetLane, layout.hitY, layout);
       const tolerance = layout.hitWidth * 0.16;
-      if (songTime > note.time + 0.16 && Math.abs(pointer.point.x - expected.x) > tolerance) {
+      const pathDeviation = Math.abs(pointer.point.x - expected.x) > tolerance;
+      if (songTime > note.time + 0.16 && pathDeviation) {
         laneBursts[Math.round(targetLane)] = 0.5;
+        if (note.type === "slide") {
+          note.offPathSince ??= songTime;
+          if (songTime - note.offPathSince > 0.28) {
+            failNote(note);
+            continue;
+          }
+        }
+      } else {
+        note.offPathSince = null;
       }
 
       if (songTime - note.lastHoldAward > BEAT * 1.5 && songTime < note.endTime - 0.1) {
@@ -524,13 +566,13 @@
     for (const note of chart) {
       if (note.finished || note.missed) continue;
 
-      if (note.type === "hold") {
+      if (note.type === "hold" || note.type === "slide") {
         if (!note.started && songTime - note.time > MISS_WINDOW) failNote(note);
         if (note.started && songTime - note.endTime > MISS_WINDOW) failNote(note);
         continue;
       }
 
-      if (note.pendingFlick && songTime - note.time > MISS_WINDOW) {
+      if ((note.pendingFlick || note.pendingAir) && songTime - note.time > MISS_WINDOW) {
         failNote(note);
         continue;
       }
@@ -739,12 +781,13 @@
     const endWidth = laneWidthAt({ width: note.width }, end.y, layout);
 
     ctx.save();
+    const isSlide = note.type === "slide";
     const grad = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
-    grad.addColorStop(0, "rgba(113,255,153,0.78)");
-    grad.addColorStop(1, "rgba(124,246,255,0.58)");
+    grad.addColorStop(0, isSlide ? "rgba(123,157,255,0.88)" : "rgba(113,255,153,0.78)");
+    grad.addColorStop(1, isSlide ? "rgba(124,246,255,0.72)" : "rgba(124,246,255,0.58)");
     ctx.fillStyle = grad;
     ctx.shadowBlur = layout.width * 0.022;
-    ctx.shadowColor = "#71ff99";
+    ctx.shadowColor = isSlide ? "#7b9dff" : "#71ff99";
     ctx.beginPath();
     ctx.moveTo(start.x - startWidth / 2, start.y);
     ctx.lineTo(start.x + startWidth / 2, start.y);
@@ -770,16 +813,26 @@
     roundRect(-noteWidth / 2, -noteHeight / 2, noteWidth, noteHeight, noteHeight * 0.35);
     ctx.fill();
 
-    if (note.type === "flick") {
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    if (note.type === "flick" || note.type === "air") {
+      ctx.strokeStyle = "rgba(255,255,255,0.96)";
       ctx.lineWidth = Math.max(2, layout.width * 0.0022);
-      for (let i = 0; i < 2; i += 1) {
-        const y = -noteHeight * (0.85 + i * 0.52);
+      if (note.type === "air") {
         ctx.beginPath();
-        ctx.moveTo(-noteWidth * 0.22, y + noteHeight * 0.18);
-        ctx.lineTo(0, y - noteHeight * 0.12);
-        ctx.lineTo(noteWidth * 0.22, y + noteHeight * 0.18);
+        ctx.moveTo(0, noteHeight * 0.26);
+        ctx.lineTo(0, -noteHeight * 0.42);
+        ctx.moveTo(-noteWidth * 0.16, -noteHeight * 0.2);
+        ctx.lineTo(0, -noteHeight * 0.45);
+        ctx.lineTo(noteWidth * 0.16, -noteHeight * 0.2);
         ctx.stroke();
+      } else {
+        for (let i = 0; i < 2; i += 1) {
+          const y = -noteHeight * (0.85 + i * 0.52);
+          ctx.beginPath();
+          ctx.moveTo(-noteWidth * 0.22, y + noteHeight * 0.18);
+          ctx.lineTo(0, y - noteHeight * 0.12);
+          ctx.lineTo(noteWidth * 0.22, y + noteHeight * 0.18);
+          ctx.stroke();
+        }
       }
     } else {
       ctx.shadowBlur = 0;
@@ -794,7 +847,7 @@
   function drawNotes(layout, songTime) {
     for (const note of chart) {
       if (note.missed || note.finished) continue;
-      if (note.type === "hold") {
+      if (note.type === "hold" || note.type === "slide") {
         if (note.endTime - songTime > LEAD_TIME || songTime - note.endTime > MISS_WINDOW) continue;
         drawHoldBody(note, layout, songTime);
       }
@@ -802,12 +855,12 @@
 
     for (const note of chart) {
       if (note.missed || note.finished) continue;
-      if (note.type === "hold") {
+      if (note.type === "hold" || note.type === "slide") {
         if (!note.started && note.time - songTime < LEAD_TIME && songTime - note.time < MISS_WINDOW) {
-          drawTapNote({ ...note, type: "hold" }, layout, songTime);
+          drawTapNote(note, layout, songTime);
         }
         if (note.endTime - songTime < LEAD_TIME && songTime - note.endTime < MISS_WINDOW) {
-          drawTapNote({ ...note, lane: note.endLane, time: note.endTime, type: "hold" }, layout, songTime);
+          drawTapNote({ ...note, lane: note.endLane, time: note.endTime }, layout, songTime);
         }
         continue;
       }
@@ -924,6 +977,7 @@
       startPoint: point,
       point,
       pendingFlick: null,
+      pendingAir: null,
     };
     activePointers.set(event.pointerId, pointer);
     canvas.setPointerCapture?.(event.pointerId);
@@ -938,6 +992,7 @@
     const lane = laneFromPoint(pointer.point, getLayout());
     if (lane !== -1) laneBursts[lane] = Math.max(laneBursts[lane], 0.45);
     tryFinishFlick(pointer);
+    tryFinishAir(pointer);
   }
 
   function handlePointerUp(event) {
@@ -945,9 +1000,10 @@
     if (!pointer) return;
     pointer.point = eventToCanvasPoint(event);
     tryFinishFlick(pointer);
+    tryFinishAir(pointer);
 
     for (const note of chart) {
-      if (note.type !== "hold" || note.pointerId !== event.pointerId || note.finished || note.missed) continue;
+      if ((note.type !== "hold" && note.type !== "slide") || note.pointerId !== event.pointerId || note.finished || note.missed) continue;
       const songTime = getSongTime();
       if (songTime >= note.endTime - MISS_WINDOW) {
         finishHold(note, pointer.point, HIT_WINDOWS[1]);
@@ -969,11 +1025,11 @@
     const layout = getLayout();
     const point = pointAtLane(lane, layout.hitY, layout);
     const candidate = findCandidate(point, -1);
-    if (candidate?.note.type === "flick") {
+    if (candidate && ["flick", "air", "slide"].includes(candidate.note.type)) {
       hitNote(candidate.note, candidate.quality, point);
       return;
     }
-    handleCandidate(candidate, point, { id: -1, startPoint: point, point, pendingFlick: null });
+    handleCandidate(candidate, point, { id: -1, startPoint: point, point, pendingFlick: null, pendingAir: null });
   }
 
   canvas.addEventListener("pointerdown", handlePointerDown);

@@ -712,6 +712,16 @@ body[data-mode="editor"] .start-panel {
   color: var(--neon-green);
 }
 
+.grid-note--air {
+  background: #7cf6ff;
+  color: #7cf6ff;
+}
+
+.grid-note--slide {
+  background: #7b9dff;
+  color: #7b9dff;
+}
+
 .lane-labels {
   display: grid;
   grid-template-columns: repeat(8, 1fr);

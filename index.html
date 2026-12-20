@@ -707,6 +707,16 @@ body[data-mode="editor"] .start-panel {
   color: var(--neon-green);
 }
 
+.grid-note--air {
+  background: #7cf6ff;
+  color: #7cf6ff;
+}
+
+.grid-note--slide {
+  background: #7b9dff;
+  color: #7b9dff;
+}
+
 .lane-labels {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -970,13 +980,13 @@ body[data-mode="editor"] .start-panel {
                 <label>STEP<input id="noteStepInput" type="number" min="0" max="15" step="1" value="0" /></label>
                 <label>LANE<input id="noteLaneInput" type="number" min="1" max="8" step="1" value="4" /></label>
                 <label>WIDTH<input id="noteWidthInput" type="number" min="1" max="8" step="1" value="1" /></label>
-                <label>TYPE<select id="noteTypeInput"><option value="tap">TAP</option><option value="gold">EX TAP</option><option value="flick">FLICK</option><option value="hold">HOLD</option></select></label>
+                <label>TYPE<select id="noteTypeInput"><option value="tap">TAP</option><option value="gold">EX TAP</option><option value="flick">FLICK</option><option value="air">AIR</option><option value="hold">HOLD</option><option value="slide">SLIDE</option></select></label>
                 <label>END M.<input id="noteEndMeasureInput" type="number" min="1" max="999" step="1" value="2" /></label>
                 <label>END STEP<input id="noteEndStepInput" type="number" min="0" max="15" step="1" value="0" /></label>
                 <label>END LANE<input id="noteEndLaneInput" type="number" min="1" max="8" step="1" value="4" /></label>
               </div>
               <button class="add-note-button" id="addNoteButton" type="button">ADD NOTE</button>
-              <p class="editor-tip">グリッドをタップしてTAPを追加。ノーツ一覧から削除できます。MELODINIQの譜面(153小節)は元々 lane-map.js で自動生成されているので、ここで自由に上書き調整できます。</p>
+              <p class="editor-tip">グリッドをタップしてTAPを追加できます。AIRは上方向スワイプ、HOLDは接触維持、SLIDEは表示されたレーン経路をなぞって判定します。譜面はJSONで書き出し・読み込みできます。</p>
             </aside>
           </div>
           <section class="note-list-panel">

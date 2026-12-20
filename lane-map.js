@@ -48,6 +48,18 @@
     push("hold", l, w, measure, position, endMeasure, endPosition, el);
   }
 
+  function slide(lane, width, measure, position, endMeasure, endPosition, endLane) {
+    const w = clamp(width, 1, 8);
+    const l = clamp(lane, 0, 8 - w);
+    const el = clamp(endLane ?? lane, 0, 8 - w);
+    push("slide", l, w, measure, position, endMeasure, endPosition, el);
+  }
+
+  function air(lane, measure, position, width = 1) {
+    const w = clamp(width, 1, 8);
+    push("air", clamp(lane, 0, 8 - w), w, measure, position);
+  }
+
   function stairsUp(measure) {
     const start = measure % 5;
     for (let i = 0; i < 4; i += 1) tap(start + i, measure, i);
@@ -161,6 +173,38 @@
     tap(7 - lane, measure, 2);
   }
 
+  function airChord(measure) {
+    const offset = measure % 3;
+    air(offset, measure, 0);
+    air(7 - offset, measure, 0);
+    tap(3 + (measure % 2), measure, 1.5);
+    air(2 + offset, measure, 3);
+    flick(5 - offset, measure, 3.5);
+  }
+
+  function slideArc(measure) {
+    const lane = measure % 2 === 0 ? 0 : 1;
+    slide(lane, 1, measure, 0, measure, 3.5, 7 - lane);
+    slide(7 - lane, 1, measure, 0, measure, 3.5, lane);
+    tap(3, measure, 2);
+    tap(4, measure, 2);
+  }
+
+  function slideWave(measure) {
+    const lane = measure % 3;
+    slide(lane, 2, measure, 0, measure, 2, lane + 3);
+    slide(6 - lane, 2, measure, 2, measure, 3.75, 2 - lane);
+    air(3, measure, 3);
+    air(4, measure, 3);
+  }
+
+  function airStairs(measure) {
+    const direction = measure % 2 === 0 ? 1 : -1;
+    const start = direction === 1 ? 0 : 7;
+    for (let i = 0; i < 4; i += 1) air(start + direction * i, measure, i * 0.85);
+    tap(3, measure, 3.5);
+  }
+
   function fiveKeyHold(measure) {
     hold(1, 5, measure, 0, measure + 2, 3, 1);
   }
@@ -188,7 +232,7 @@
   const cycle = [
     stairsUp, anchorGate, vConverge, denseBurst, mirrorGate, railZigzag,
     xCross, spreadOut, arcStairs, splitLanes, chevronBurst, sparseTaps,
-    waveHold, wallGate, stairsDown,
+    waveHold, wallGate, stairsDown, airChord, slideArc, slideWave, airStairs,
   ];
 
   const skip = new Set([122, 123, 153]);
@@ -199,6 +243,10 @@
     [139, chaosBurst],
     [140, chaosBurst],
     [143, zigzagWide],
+    [145, slideArc],
+    [146, airChord],
+    [148, slideWave],
+    [150, airStairs],
     [153, finalGate],
   ]);
 
@@ -209,7 +257,7 @@
   }
 
   window.MELODINIQ_CHART = {
-    title: "MELODINIQ ULTIMA",
+    title: "MELODINIQ ULTIMA — CHUNITHM STYLE",
     bpm: 193,
     audioPath: "assets/melodiniq.mp3",
     divisions: 8,
